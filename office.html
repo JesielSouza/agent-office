@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Office · Live View</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --floor: #0e0d0b;
+      --eng: #4a9eff; --ops: #4ade80; --qa: #fbbf24;
+      --comms: #a78bfa; --people: #f472b6; --flex: #2dd4bf;
+      --text: #d4d0c8; --muted: #555;
+    }
+    html, body { height: 100%; background: var(--floor); color: var(--text); font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; user-select: none; }
+
+    /* VIEWPORT */
+    #viewport { position: fixed; inset: 0; overflow: hidden; cursor: grab; }
+    #viewport:active { cursor: grabbing; }
+
+    /* MAP */
+    #map { position: absolute; width: 1400px; height: 900px; transform-origin: 0 0; will-change: transform; }
+
+    /* FLOOR */
+    #floor { position: absolute; inset: 0; background: radial-gradient(ellipse at 30% 30%, rgba(74,158,255,0.05) 0%, transparent 50%), radial-gradient(ellipse at 75% 70%, rgba(167,139,250,0.04) 0%, transparent 45%), var(--floor); }
+
+    /* ROOMS */
+    .room { position: absolute; border-radius: 6px; }
+    .w { position: absolute; background: rgba(255,255,255,0.055); }
+    .w-t { top:0; left:0; right:0; height:1px; }
+    .w-b { bottom:0; left:0; right:0; height:1px; }
+    .w-l { top:0; bottom:0; left:0; width:1px; }
+    .w-r { top:0; bottom:0; right:0; width:1px; }
+    .room-eng    { left:20px; top:60px; width:320px; height:420px; background: rgba(74,158,255,0.025); }
+    .room-qa     { left:370px; top:60px; width:300px; height:260px; background: rgba(251,191,36,0.025); }
+    .room-people { right:20px; top:60px; width:300px; height:260px; background: rgba(244,114,182,0.025); }
+    .room-work   { left:20px; bottom:60px; width:320px; height:280px; background: rgba(74,222,128,0.025); }
+    .room-social { left:370px; bottom:60px; width:300px; height:280px; background: rgba(167,139,250,0.025); }
+    .room-flex   { right:20px; bottom:60px; width:300px; height:280px; background: rgba(45,212,191,0.025); }
+    .room-label { position: absolute; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:rgba(255,255,255,0.13); pointer-events:none; }
+
+    /* FURNITURE */
+    .desk { position: absolute; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; }
+    .screen { position: absolute; background: rgba(74,158,255,0.12); border: 1px solid rgba(74,158,255,0.2); border-radius: 2px; }
+    .keyboard { position: absolute; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 2px; }
+    .chair-base { position: absolute; width:10px; height:10px; background: rgba(255,255,255,0.06); border-radius:50%; border: 1px solid rgba(255,255,255,0.08); }
+    .plant { position: absolute; border-radius:50%; }
+    .cup { position: absolute; width:5px; height:5px; background: rgba(255,255,255,0.1); border-radius:50% 50% 50% 50% / 40% 40% 60% 60%; border: 1px solid rgba(255,255,255,0.1); }
+    .book { position: absolute; border-radius:1px; opacity:0.4; }
+    .rug { position: absolute; border-radius:4px; opacity:0.1; }
+
+    /* ENG */
+    .e-desk-1 { left:20px; top:80px; width:90px; height:55px; }
+    .e-desk-2 { left:20px; top:210px; width:90px; height:55px; }
+    .e-desk-3 { left:20px; top:340px; width:90px; height:55px; }
+    .e-screen-1 { left:55px; top:84px; width:38px; height:20px; }
+    .e-screen-2 { left:55px; top:214px; width:38px; height:20px; }
+    .e-screen-3 { left:55px; top:344px; width:38px; height:20px; }
+    .e-keyboard-1 { left:52px; top:100px; width:42px; height:10px; }
+    .e-keyboard-2 { left:52px; top:230px; width:42px; height:10px; }
+    .e-keyboard-3 { left:52px; top:360px; width:42px; height:10px; }
+    .e-chair-1 { left:35px; top:136px; }
+    .e-chair-2 { left:35px; top:266px; }
+    .e-chair-3 { left:35px; top:396px; }
+    .e-plant-1 { left:12px; top:40px; width:8px; height:8px; background:#166534; }
+    .e-plant-2 { left:12px; top:180px; width:7px; height:7px; background:#166534; }
+    .e-cup-1 { left:98px; top:84px; }
+    .e-cup-2 { left:98px; top:214px; }
+    .e-book-1 { left:10px; top:85px; width:3px; height:9px; background:#4a9eff; }
+    .e-book-2 { left:14px; top:85px; width:3px; height:8px; background:#4a9eff; }
+
+    /* QA */
+    .q-desk-1 { left:390px; top:80px; width:110px; height:55px; }
+    .q-screen-1 { left:428px; top:84px; width:40px; height:20px; }
+    .q-keyboard-1 { left:425px; top:100px; width:44px; height:10px; }
+    .q-chair-1 { left:405px; top:136px; }
+    .q-plant-1 { left:660px; top:40px; width:7px; height:7px; background:#166534; }
+    .q-cup-1 { left:485px; top:84px; }
+
+    /* People */
+    .p-desk-1 { right:40px; top:80px; width:110px; height:55px; }
+    .p-screen-1 { right:48px; top:84px; width:40px; height:20px; }
+    .p-keyboard-1 { right:50px; top:100px; width:44px; height:10px; }
+    .p-chair-1 { right:45px; top:136px; }
+    .p-plant-1 { right:22px; top:40px; width:8px; height:8px; background:#166534; }
+    .p-plant-2 { right:50px; top:40px; width:6px; height:6px; background:#14532d; }
+    .p-cup-1 { right:45px; top:84px; }
+
+    /* Work */
+    .w2-desk-1 { left:20px; bottom:100px; width:100px; height:55px; }
+    .w2-screen-1 { left:55px; bottom:96px; width:38px; height:20px; }
+    .w2-keyboard-1 { left:52px; bottom:80px; width:42px; height:10px; }
+    .w2-chair-1 { left:35px; bottom:60px; }
+    .w2-plant-1 { left:12px; bottom:200px; width:7px; height:7px; background:#166534; }
+    .w2-cup-1 { left:108px; bottom:100px; }
+
+    /* Social */
+    .s-table { left:400px; bottom:80px; width:100px; height:65px; border-radius:50%; background:rgba(167,139,250,0.08); border:1px solid rgba(167,139,250,0.15); }
+    .s-chair-1 { left:380px; bottom:148px; }
+    .s-chair-2 { left:480px; bottom:148px; }
+    .s-chair-3 { left:390px; bottom:50px; }
+    .s-chair-4 { left:470px; bottom:50px; }
+    .s-plant-1 { left:658px; bottom:200px; width:8px; height:8px; background:#166534; }
+    .s-cup-1 { left:405px; bottom:120px; }
+    .s-cup-2 { left:465px; bottom:118px; }
+
+    /* Flex */
+    .f-desk-1 { right:40px; bottom:100px; width:100px; height:55px; }
+    .f-chair-1 { right:45px; bottom:60px; }
+    .f-plant-1 { right:22px; bottom:200px; width:7px; height:7px; background:#166534; }
+    .f-cup-1 { right:45px; bottom:100px; }
+
+    /* RUGS */
+    .rug-eng    { left:18px; top:58px; width:324px; height:424px; background:var(--eng); }
+    .rug-qa     { left:368px; top:58px; width:304px; height:264px; background:var(--qa); }
+    .rug-people { right:18px; top:58px; width:304px; height:264px; background:var(--people); }
+    .rug-work   { left:18px; bottom:58px; width:324px; height:284px; background:var(--ops); }
+    .rug-social { left:368px; bottom:58px; width:304px; height:284px; background:var(--comms); }
+    .rug-flex   { right:18px; bottom:58px; width:304px; height:284px; background:var(--flex); }
+
+    /* MEETING ROOM */
+    #meeting-room { position: absolute; left:50%; top:50%; transform: translate(-50%,-50%); width:260px; height:170px; pointer-events:none; z-index:5; }
+    .meeting-table { position: absolute; left:50%; top:50%; transform: translate(-50%,-50%); width:130px; height:85px; background: rgba(167,139,250,0.1); border:2px solid rgba(167,139,250,0.3); border-radius:50%; }
+    .meeting-label { position: absolute; top:-22px; left:50%; transform: translateX(-50%); font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:rgba(167,139,250,0.5); white-space:nowrap; }
+    .meeting-chair { position: absolute; width:10px; height:10px; background: rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:50%; }
+
+    /* CHARACTERS */
+    #chars { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+    .char { position: absolute; display:flex; flex-direction:column; align-items:center; pointer-events:auto; cursor:pointer; z-index:20; }
+    .char-face { width:16px; height:16px; background:#f0e8d8; border-radius:50%; border:1.5px solid rgba(255,255,255,0.25); display:flex; align-items:center; justify-content:center; position:relative; z-index:3; box-shadow:0 2px 4px rgba(0,0,0,0.5); transition: transform 0.3s, box-shadow 0.3s; }
+    .char-face::before, .char-face::after { content:''; position:absolute; width:3px; height:3px; background:#1a1a1a; border-radius:50%; top:5px; }
+    .char-face::before { left:3px; }
+    .char-face::after { right:3px; }
+    .char-torso { width:12px; height:9px; border-radius:3px 3px 2px 2px; margin-top:-2px; position:relative; z-index:2; border:1px solid rgba(255,255,255,0.12); }
+    .char-legs { display:flex; gap:2px; margin-top:-1px; }
+    .char-leg { width:4px; height:5px; background:rgba(0,0,0,0.4); border-radius:1px 1px 2px 2px; }
+    .char-shadow { position:absolute; bottom:-5px; left:50%; transform:translateX(-50%); width:16px; height:4px; background:rgba(0,0,0,0.35); border-radius:50%; z-index:1; }
+    .char-name { font-size:8px; font-weight:600; color:rgba(255,255,255,0.4); margin-top:3px; text-align:center; max-width:60px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+    .char[data-team="Engineering"]    .char-torso { background:var(--eng); }
+    .char[data-team="Operations"]     .char-torso { background:var(--ops); }
+    .char[data-team="Communications"] .char-torso { background:var(--comms); }
+    .char[data-team="People Ops"]     .char-torso { background:var(--people); }
+    .char[data-team="Quality"]        .char-torso { background:var(--qa); }
+    .char.contractor .char-torso { background:var(--flex); }
+
+    /* STATUS */
+    .char.state-running { animation: charWalk 0.4s ease-in-out infinite; }
+    .char.state-running .char-face { animation: headBob 0.4s ease-in-out infinite; }
+    .char.state-waiting_review { animation: charSway 2.5s ease-in-out infinite; }
+    .char.state-blocked .char-face { animation: charShake 0.3s ease-in-out infinite; background: rgba(220,38,38,0.3); }
+    .char.state-idle { animation: charFloat 3s ease-in-out infinite; }
+    .char.state-idle .char-face { opacity:0.7; }
+    .char.state-done { filter: brightness(0.6) saturate(0.5); }
+    .char.state-done .char-face { opacity:0.4; }
+    .char.in-meeting .char-face { box-shadow: 0 0 0 3px rgba(167,139,250,0.5), 0 2px 6px rgba(0,0,0,0.5); }
+    .char:hover .char-face { transform: scale(1.2); border-color: rgba(255,255,255,0.6); z-index:30; }
+    .char:hover { z-index:30; }
+    .char.selected .char-face { border-color:#fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.3), 0 2px 8px rgba(0,0,0,0.6); }
+    .char.spawning { animation: charSpawn 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+
+    /* TOOLTIP */
+    #tooltip { position:fixed; background:rgba(14,13,11,0.97); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:10px 12px; font-size:11px; color:var(--text); pointer-events:none; z-index:100; min-width:150px; max-width:210px; display:none; box-shadow:0 6px 20px rgba(0,0,0,0.7); }
+    #tooltip.visible { display:block; }
+    #tooltip .tt-name { font-weight:700; font-size:12px; margin-bottom:2px; }
+    #tooltip .tt-role { color:var(--muted); margin-bottom:6px; font-size:10px; }
+    #tooltip .tt-row { display:flex; justify-content:space-between; gap:8px; margin-bottom:2px; font-size:10px; }
+    #tooltip .tt-label { color:var(--muted); }
+    #tooltip .tt-status { display:inline-block; padding:1px 6px; border-radius:999px; font-size:9px; font-weight:700; }
+    .tt-status.running        { background:rgba(74,158,255,0.2); color:#93c5fd; }
+    .tt-status.blocked        { background:rgba(220,38,38,0.2); color:#fca5a5; }
+    .tt-status.waiting_review { background:rgba(251,191,36,0.2); color:#fcd34d; }
+    .tt-status.idle           { background:rgba(100,116,139,0.2); color:#cbd5e1; }
+    .tt-status.done           { background:rgba(74,222,128,0.2); color:#86efac; }
+
+    /* MEETING PANEL */
+    #meeting-panel {
+      position:fixed; top:50%; right:16px; transform:translateY(-50%);
+      background:rgba(14,13,11,0.93); border:1px solid rgba(167,139,250,0.3);
+      border-radius:12px; padding:14px 16px; min-width:170px;
+      z-index:60;
+    }
+    #meeting-panel h3 { font-size:10px; font-weight:700; color:rgba(167,139,250,0.8); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px; }
+    #meeting-list { list-style:none; }
+    #meeting-list li { font-size:11px; color:#aaa; margin-bottom:5px; padding-left:10px; border-left:2px solid rgba(167,139,250,0.4); }
+    #call-meeting-btn {
+      margin-top:10px; width:100%;
+      background:rgba(167,139,250,0.15); border:1px solid rgba(167,139,250,0.3);
+      color:#a78bfa; border-radius:8px; padding:6px 10px;
+      font-size:11px; font-weight:600; cursor:pointer;
+    }
+    #call-meeting-btn:hover { background:rgba(167,139,250,0.25); }
+
+    /* HUD */
+    #hud { position:fixed; top:0; left:0; right:0; height:42px; background:rgba(14,13,11,0.88); backdrop-filter:blur(6px); border-bottom:1px solid rgba(255,255,255,0.05); display:flex; align-items:center; justify-content:space-between; padding:0 16px; z-index:60; }
+    #hud h1 { font-size:13px; font-weight:700; color:var(--text); }
+    #hud h1 span { color:var(--muted); font-weight:400; font-size:11px; margin-left:6px; }
+    #hud-right { display:flex; align-items:center; gap:10px; }
+    #char-count { font-size:11px; color:var(--muted); }
+    #poll-dot { width:7px; height:7px; border-radius:50%; background:#4ade80; animation:pulseDot 2s ease-in-out infinite; }
+    #poll-time { font-size:10px; color:var(--muted); }
+    #refresh-btn { background:rgba(74,158,255,0.15); border:1px solid rgba(74,158,255,0.25); color:#93c5fd; border-radius:6px; padding:3px 10px; font-size:11px; font-weight:600; cursor:pointer; }
+    #refresh-btn:hover { background:rgba(74,158,255,0.28); }
+    #zoom-reset-btn { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:#888; border-radius:6px; padding:3px 10px; font-size:11px; cursor:pointer; }
+    #zoom-reset-btn:hover { background:rgba(255,255,255,0.1); color:#aaa; }
+
+    /* ZOOM INFO */
+    #zoom-info { position:fixed; bottom:12px; left:12px; background:rgba(14,13,11,0.85); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:6px 12px; font-size:11px; color:#777; z-index:60; pointer-events:none; }
+
+    /* ================================================
+       LOG PANEL
+       ================================================ */
+
+    /* Log toggle button — bottom left */
+    #log-toggle {
+      position: fixed; bottom: 12px; left: 16px;
+      background: rgba(14,13,11,0.92);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 11px; font-weight: 600;
+      color: #aaa; cursor: pointer;
+      z-index: 60;
+      display: flex; align-items: center; gap: 7px;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+    }
+    #log-toggle:hover { background: rgba(20,20,18,0.97); color: #ccc; border-color: rgba(255,255,255,0.18); }
+    #log-toggle.active { border-color: rgba(74,158,255,0.4); color: #93c5fd; }
+    #log-toggle .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #4ade80;
+      flex-shrink: 0;
+    }
+    #log-toggle.active .dot { background: #4a9eff; animation: pulseDot 1s ease-in-out infinite; }
+    #log-badge {
+      background: rgba(74,222,128,0.2); color: #86efac;
+      border-radius: 999px; padding: 1px 6px;
+      font-size: 9px; font-weight: 700;
+      min-width: 16px; text-align: center;
+    }
+
+    /* Log drawer */
+    #log-drawer {
+      position: fixed; bottom: 50px; left: 16px;
+      width: 360px; max-height: 340px;
+      background: rgba(14,13,11,0.96);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      z-index: 60;
+      display: none; flex-direction: column;
+      box-shadow: 0 -4px 32px rgba(0,0,0,0.7);
+      overflow: hidden;
+    }
+    #log-drawer.open { display: flex; }
+
+    #log-drawer-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      flex-shrink: 0;
+    }
+    #log-drawer-header h3 { font-size: 11px; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: 0.08em; }
+    #log-filter { display: flex; gap: 4px; }
+    .log-filter-btn {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 6px; padding: 2px 8px;
+      font-size: 9px; font-weight: 600; color: #666; cursor: pointer;
+    }
+    .log-filter-btn:hover { background: rgba(255,255,255,0.08); color: #aaa; }
+    .log-filter-btn.on { background: rgba(74,158,255,0.15); border-color: rgba(74,158,255,0.3); color: #93c5fd; }
+    #log-clear-btn {
+      background: none; border: none; color: #555; cursor: pointer;
+      font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    }
+    #log-clear-btn:hover { background: rgba(255,255,255,0.06); color: #888; }
+
+    #log-entries {
+      overflow-y: auto; flex: 1;
+      padding: 6px 0;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.1) transparent;
+    }
+    #log-entries::-webkit-scrollbar { width: 4px; }
+    #log-entries::-webkit-scrollbar-track { background: transparent; }
+    #log-entries::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+    .log-entry {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 5px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      animation: logSlideIn 0.25s ease-out;
+    }
+    @keyframes logSlideIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    .log-entry:hover { background: rgba(255,255,255,0.03); }
+
+    .log-time {
+      font-size: 9px; color: #444;
+      min-width: 52px; margin-top: 1px;
+      flex-shrink: 0; font-variant-numeric: tabular-nums;
+    }
+    .log-agent-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      margin-top: 4px; flex-shrink: 0;
+    }
+    .log-body { flex: 1; min-width: 0; }
+    .log-title { font-size: 11px; color: #ccc; line-height: 1.35; margin-bottom: 1px; }
+    .log-title .log-agent { font-weight: 700; color: #fff; }
+    .log-meta { font-size: 9px; color: #555; }
+    .log-badge {
+      display: inline-block; padding: 1px 5px; border-radius: 4px;
+      font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      flex-shrink: 0; margin-top: 1px;
+    }
+
+    /* Event type badge colors */
+    .log-badge.hired, .log-badge.task_completed, .log-badge.pr_merged { background: rgba(74,222,128,0.15); color: #86efac; }
+    .log-badge.removed, .log-badge.terminated { background: rgba(220,38,38,0.15); color: #fca5a5; }
+    .log-badge.meeting_started, .log-badge.agent_joined_meeting { background: rgba(167,139,250,0.15); color: #c4b5fd; }
+    .log-badge.meeting_ended, .log-badge.agent_returned_to_station { background: rgba(100,116,139,0.15); color: #94a3b8; }
+    .log-badge.status_changed { background: rgba(74,158,255,0.15); color: #93c5fd; }
+    .log-badge.task_started, .log-badge.pr_opened { background: rgba(251,191,36,0.12); color: #fcd34d; }
+    .log-badge.agent_left_meeting { background: rgba(244,114,182,0.12); color: #f9a8d4; }
+    .log-badge.info { background: rgba(255,255,255,0.06); color: #666; }
+
+    /* Empty state */
+    #log-empty {
+      padding: 24px 14px; text-align: center;
+      font-size: 11px; color: #444;
+    }
+
+    /* ANIMATIONS */
+    @keyframes charWalk { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+    @keyframes headBob { 0%,100% { transform:translateY(0) rotate(0deg); } 25% { transform:translateY(-1px) rotate(-3deg); } 75% { transform:translateY(-1px) rotate(3deg); } }
+    @keyframes charSway { 0%,100% { transform:translateX(0); } 50% { transform:translateX(2px); } }
+    @keyframes charShake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-2.5px); } 75% { transform:translateX(2.5px); } }
+    @keyframes charFloat { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.5px); } }
+    @keyframes charSpawn { 0% { opacity:0; transform:scale(0.2); } 60% { opacity:1; transform:scale(1.1); } 100% { opacity:1; transform:scale(1); } }
+    @keyframes pulseDot { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+    @media(max-width:700px) { #hud h1 span { display:none; } #log-drawer { width: 300px; } }
+  </style>
+</head>
+<body>
+
+<div id="hud">
+  <h1>Agent Office <span>· Live View</span></h1>
+  <div id="hud-right">
+    <span id="char-count">0 agents</span>
+    <div id="poll-dot" title="Live"></div>
+    <span id="poll-time">Carregando...</span>
+    <button id="refresh-btn">Refresh</button>
+    <button id="zoom-reset-btn">Reset</button>
+  </div>
+</div>
+
+<div id="viewport">
+  <div id="map">
+    <div id="floor"></div>
+
+    <!-- MEETING ROOM -->
+    <div id="meeting-room">
+      <div class="meeting-label">Sala de Reuniao</div>
+      <div class="meeting-table"></div>
+      <div class="meeting-chair" style="left:95px;top:18px;"></div>
+      <div class="meeting-chair" style="left:165px;top:18px;"></div>
+      <div class="meeting-chair" style="left:185px;top:60px;"></div>
+      <div class="meeting-chair" style="left:185px;top:110px;"></div>
+      <div class="meeting-chair" style="left:165px;top:150px;"></div>
+      <div class="meeting-chair" style="left:95px;top:150px;"></div>
+      <div class="meeting-chair" style="left:75px;top:110px;"></div>
+      <div class="meeting-chair" style="left:75px;top:60px;"></div>
+    </div>
+
+    <!-- ENG -->
+    <div class="room room-eng"><div class="w w-t"></div><div class="w w-l"></div>
+      <div class="rug rug-eng"></div>
+      <div class="room-label" style="left:20px;top:15px">Engineering</div>
+      <div class="desk e-desk-1"></div><div class="desk e-desk-2"></div><div class="desk e-desk-3"></div>
+      <div class="screen e-screen-1"></div><div class="screen e-screen-2"></div><div class="screen e-screen-3"></div>
+      <div class="keyboard e-keyboard-1"></div><div class="keyboard e-keyboard-2"></div><div class="keyboard e-keyboard-3"></div>
+      <div class="chair-base e-chair-1"></div><div class="chair-base e-chair-2"></div><div class="chair-base e-chair-3"></div>
+      <div class="plant e-plant-1"></div><div class="plant e-plant-2"></div>
+      <div class="cup e-cup-1"></div><div class="cup e-cup-2"></div>
+      <div class="book e-book-1"></div><div class="book e-book-2"></div>
+    </div>
+
+    <!-- QA -->
+    <div class="room room-qa"><div class="w w-t"></div><div class="w w-r"></div>
+      <div class="rug rug-qa"></div>
+      <div class="room-label" style="left:375px;top:15px">QA</div>
+      <div class="desk q-desk-1"></div><div class="screen q-screen-1"></div><div class="keyboard q-keyboard-1"></div>
+      <div class="chair-base q-chair-1"></div><div class="plant q-plant-1"></div><div class="cup q-cup-1"></div>
+    </div>
+
+    <!-- PEOPLE -->
+    <div class="room room-people"><div class="w w-t"></div><div class="w w-r"></div>
+      <div class="rug rug-people"></div>
+      <div class="room-label" style="right:25px;top:15px">People Ops</div>
+      <div class="desk p-desk-1"></div><div class="screen p-screen-1"></div><div class="keyboard p-keyboard-1"></div>
+      <div class="chair-base p-chair-1"></div><div class="plant p-plant-1"></div><div class="plant p-plant-2"></div><div class="cup p-cup-1"></div>
+    </div>
+
+    <!-- WORK -->
+    <div class="room room-work"><div class="w w-b"></div><div class="w w-l"></div>
+      <div class="rug rug-work"></div>
+      <div class="room-label" style="left:20px;bottom:15px">Work</div>
+      <div class="desk w2-desk-1"></div><div class="screen w2-screen-1"></div><div class="keyboard w2-keyboard-1"></div>
+      <div class="chair-base w2-chair-1"></div><div class="plant w2-plant-1"></div><div class="cup w2-cup-1"></div>
+    </div>
+
+    <!-- SOCIAL -->
+    <div class="room room-social"><div class="w w-b"></div>
+      <div class="rug rug-social"></div>
+      <div class="room-label" style="left:375px;bottom:15px">Social</div>
+      <div class="s-table"></div>
+      <div class="chair-base s-chair-1"></div><div class="chair-base s-chair-2"></div>
+      <div class="chair-base s-chair-3"></div><div class="chair-base s-chair-4"></div>
+      <div class="plant s-plant-1"></div>
+      <div class="cup s-cup-1"></div><div class="cup s-cup-2"></div>
+    </div>
+
+    <!-- FLEX -->
+    <div class="room room-flex"><div class="w w-b"></div><div class="w w-r"></div>
+      <div class="rug rug-flex"></div>
+      <div class="room-label" style="right:25px;bottom:15px">Flex</div>
+      <div class="desk f-desk-1"></div>
+      <div class="chair-base f-chair-1"></div><div class="plant f-plant-1"></div><div class="cup f-cup-1"></div>
+    </div>
+
+    <div id="chars"></div>
+  </div><!-- /map -->
+</div><!-- /viewport -->
+
+<!-- MEETING PANEL -->
+<div id="meeting-panel">
+  <h3>Reuniao</h3>
+  <ul id="meeting-list"></ul>
+  <button id="call-meeting-btn">Chamar Todos</button>
+</div>
+
+<div id="zoom-info">Scroll = zoom | Arraste = mover | Direita = reset</div>
+
+<!-- LOG PANEL -->
+<button id="log-toggle">
+  <div class="dot"></div>
+  <span>Logs</span>
+  <span id="log-badge">0</span>
+</button>
+
+<div id="log-drawer">
+  <div id="log-drawer-header">
+    <h3>Eventos</h3>
+    <div id="log-filter">
+      <button class="log-filter-btn on" data-filter="all">Todos</button>
+      <button class="log-filter-btn" data-filter="status">Status</button>
+      <button class="log-filter-btn" data-filter="meeting">Reuniao</button>
+      <button class="log-filter-btn" data-filter="task">Tarefas</button>
+    </div>
+    <button id="log-clear-btn" title="Limpar logs">Limpar</button>
+  </div>
+  <div id="log-entries">
+    <div id="log-empty">Nenhum evento ainda</div>
+  </div>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name"></div>
+  <div class="tt-role"></div>
+  <div class="tt-row"><span class="tt-label">Status</span> <span class="tt-status"></span></div>
+  <div class="tt-row"><span class="tt-label">Team</span> <span class="tt-team"></span></div>
+  <div class="tt-row"><span class="tt-label">Task</span> <span class="tt-task"></span></div>
+</div>
+
+<script>
+// ==============================================
+// ZOOM & PAN
+// ==============================================
+var viewport = document.getElementById('viewport');
+var mapEl = document.getElementById('map');
+var scale = 1, panX = 0, panY = 0;
+var BASE_W = 1400, BASE_H = 900;
+var MIN_SCALE = 0.35, MAX_SCALE = 2.8;
+
+function applyTransform() {
+  mapEl.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')';
+}
+
+function clampPan() {
+  var scaledW = BASE_W * scale, scaledH = BASE_H * scale;
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var maxX = Math.max(0, (scaledW - vw) / 2);
+  var maxY = Math.max(0, (scaledH - vh) / 2);
+  panX = Math.max(-maxX, Math.min(maxX, panX));
+  panY = Math.max(-maxY, Math.min(maxY, panY));
+}
+
+viewport.addEventListener('wheel', function(e) {
+  e.preventDefault();
+  var delta = e.deltaY > 0 ? 0.88 : 1.12;
+  var oldScale = scale;
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * delta));
+  var rect = viewport.getBoundingClientRect();
+  var mx = e.clientX - rect.left - window.innerWidth / 2;
+  var my = e.clientY - rect.top - window.innerHeight / 2;
+  var factor = 1 - scale / oldScale;
+  panX -= mx * factor;
+  panY -= my * factor;
+  clampPan();
+  applyTransform();
+}, { passive: false });
+
+var isDragging = false, dragStart = {x:0,y:0}, panStart = {x:0,y:0};
+viewport.addEventListener('mousedown', function(e) {
+  if (e.button !== 0) return;
+  isDragging = true;
+  dragStart = {x: e.clientX, y: e.clientY};
+  panStart = {x: panX, y: panY};
+  viewport.style.cursor = 'grabbing';
+});
+window.addEventListener('mousemove', function(e) {
+  if (!isDragging) return;
+  panX = panStart.x + (e.clientX - dragStart.x);
+  panY = panStart.y + (e.clientY - dragStart.y);
+  clampPan();
+  applyTransform();
+});
+window.addEventListener('mouseup', function() { isDragging = false; viewport.style.cursor = 'grab'; });
+viewport.addEventListener('contextmenu', function(e) { e.preventDefault(); scale = 1; panX = 0; panY = 0; applyTransform(); });
+document.getElementById('zoom-reset-btn').addEventListener('click', function() { scale = 1; panX = 0; panY = 0; applyTransform(); });
+
+// ==============================================
+// CORE
+// ==============================================
+var STATUS_FILE = '../agents/status.json';
+var EVENTS_FILE = '../agents/events.json';
+var POLL_MS = 5000, LIFE_MS = 1200;
+
+var agents = [];
+var selectedId = null;
+var inMeeting = {};
+var tooltip = document.getElementById('tooltip');
+var _seeds = {}, _prevStatus = {};
+
+var MEETING_CENTER = {x:50, y:50};
+var MEETING_RADIUS = 12;
+
+var STATE_TARGET_ZONE = {
+  'running': 'Engineering', 'waiting_review': 'Quality',
+  'done': 'Communications', 'blocked': 'Operations', 'idle': null
+};
+
+var ACTIVITY_LABELS = {
+  'Engineering': 'Coding', 'Quality': 'Validando', 'Operations': 'Processando',
+  'Communications': 'Comunicando', 'People Ops': 'Alocando', 'Flex': 'Espera'
+};
+var DEFAULT_ACTIVITY = 'Trabalhando';
+
+var ZONE_SLOTS = {
+  'Engineering':   [{x:18,y:82}, {x:18,y:210}, {x:18,y:340}],
+  'Quality':       [{x:44,y:82}],
+  'People Ops':    [{x:76,y:82}],
+  'Operations':    [{x:18,y:72}],
+  'Communications':[{x:44,y:72}],
+  'Flex':         [{x:76,y:72}],
+};
+
+var TEAM_COLORS = {
+  'Engineering': '#4a9eff', 'Operations': '#4ade80', 'Communications': '#a78bfa',
+  'People Ops': '#f472b6', 'Quality': '#fbbf24', 'Flex': '#2dd4bf',
+};
+
+function getSeed(id) {
+  if (!_seeds[id]) _seeds[id] = Math.random();
+  return _seeds[id];
+}
+
+function resolveZone(agent) {
+  if (inMeeting[agent.id]) return '__MEETING__';
+  var tz = STATE_TARGET_ZONE[agent.status];
+  if (tz) return tz;
+  if (agent.employmentStatus === 'contractor' || agent.employmentStatus === 'dynamic' || agent.origin === 'dynamic_hire') return 'Flex';
+  var t = (agent.team || '').trim();
+  if (t === 'Engineering' || t === 'Operations' || t === 'Communications' || t === 'People Ops' || t === 'Quality') return t;
+  var r = (agent.role || '').toLowerCase();
+  if (r.includes('quality') || r.includes('validacao') || r.includes('qa')) return 'Quality';
+  if (r.includes('people ops') || r.includes('rh')) return 'People Ops';
+  if (r.includes('operation') || r.includes('analise') || r.includes('documentacao')) return 'Operations';
+  if (r.includes('comunicacao') || r.includes('comm')) return 'Communications';
+  return 'Engineering';
+}
+
+function getSlotPos(zone, id) {
+  if (zone === '__MEETING__') {
+    var angle = getSeed(id) * Math.PI * 2;
+    return {x: MEETING_CENTER.x + Math.cos(angle) * MEETING_RADIUS, y: MEETING_CENTER.y + Math.sin(angle) * MEETING_RADIUS};
+  }
+  var slots = ZONE_SLOTS[zone] || [{x:50,y:50}];
+  var idx = Math.floor(getSeed(id) * slots.length) % slots.length;
+  return slots[idx];
+}
+
+function initAgent(a) {
+  if (a._live) return;
+  var zone = resolveZone(a);
+  var slot = getSlotPos(zone, a.id);
+  a._live = {x: slot.x, y: slot.y, tx: null, ty: null};
+  a._activity = {label: ACTIVITY_LABELS[zone] || DEFAULT_ACTIVITY, progress: Math.random() * 0.5 + 0.1};
+  a.zone = zone;
+  _prevStatus[a.id] = a.status;
+}
+
+function checkTransition(a) {
+  var prev = _prevStatus[a.id];
+  var next = a.status;
+  if (prev === next) return;
+  var prevZone = a.zone;
+  _prevStatus[a.id] = next;
+  a._activity = {label: ACTIVITY_LABELS[a.zone] || DEFAULT_ACTIVITY, progress: 0.1};
+  addLog({
+    type: 'status_changed',
+    agentId: a.id,
+    agentName: a.name || a.id,
+    agentTeam: a.team || a.zone,
+    title: a.name + ' mudou de <b>' + prev + '</b> &rarr; <b>' + next + '</b>',
+    category: 'status'
+  });
+  var tz = STATE_TARGET_ZONE[next];
+  if (!tz) return;
+  a.zone = tz;
+  var slot = getSlotPos(tz, a.id);
+  a._live.tx = slot.x + (Math.random() - 0.5) * 1;
+  a._live.ty = slot.y + (Math.random() - 0.5) * 1;
+}
+
+function applyTick(a) {
+  if (!a._live) initAgent(a);
+  if (!inMeeting[a.id]) checkTransition(a);
+  var l = a._live;
+  if (l.tx !== null) {
+    var dx = l.tx - l.x, dy = l.ty - l.y;
+    if (Math.sqrt(dx*dx + dy*dy) < 0.4) { l.x = l.tx; l.y = l.ty; l.tx = null; l.ty = null; }
+    else { l.x += dx * 0.08; l.y += dy * 0.08; }
+    return;
+  }
+  if (inMeeting[a.id]) {
+    var slot = getSlotPos('__MEETING__', a.id);
+    l.x += (slot.x - l.x) * 0.05;
+    l.y += (slot.y - l.y) * 0.05;
+    return;
+  }
+  var spd = {running:0.1, waiting_review:0.04, blocked:0, idle:0.02, done:0.01}[a.status] || 0.03;
+  l.x += (Math.random() - 0.5) * spd;
+  l.y += (Math.random() - 0.5) * spd;
+  l.x = Math.max(2, Math.min(97, l.x));
+  l.y = Math.max(6, Math.min(94, l.y));
+}
+
+function loadJson(path, cb) {
+  var r = new XMLHttpRequest();
+  r.open('GET', path + '?t=' + Date.now(), true);
+  r.onreadystatechange = function() { if (r.readyState === 4 && r.status === 200) { try { cb(JSON.parse(r.responseText)); } catch(e) { console.error('JSON parse error', path, e); } } };
+  r.send();
+}
+
+function buildAgents(data) {
+  var incoming = {};
+  (data.agents || []).forEach(function(a) { incoming[a.id] = true; });
+  Object.keys(inMeeting).forEach(function(id) { if (!incoming[id]) delete inMeeting[id]; });
+  return (data.agents || []).map(function(a) {
+    var zone = resolveZone(a);
+    var existing = agents.find(function(x) { return x.id === a.id; });
+    var ag = existing ? Object.assign(existing, a, {zone: zone}) : Object.assign({}, a, {zone: zone});
+    if (!ag._live) initAgent(ag);
+    if (!ag._activity) ag._activity = {label: ACTIVITY_LABELS[zone] || DEFAULT_ACTIVITY, progress: Math.random()};
+    return ag;
+  });
+}
+
+function render() {
+  var container = document.getElementById('chars');
+  var existing = {};
+  Array.from(container.querySelectorAll('.char')).forEach(function(el) { existing[el.dataset.id] = el; });
+  agents.forEach(function(a) {
+    var el = existing[a.id];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'char spawning';
+      el.dataset.id = a.id;
+      el.innerHTML = '<div class="char-shadow"></div><div class="char-legs"><div class="char-leg"></div><div class="char-leg"></div></div><div class="char-torso"></div><div class="char-face"></div><div class="char-name"></div>';
+      el.addEventListener('click', function() { selectedId = selectedId === a.id ? null : a.id; render(); });
+      el.addEventListener('mouseenter', function() { showTooltip(a, el); });
+      el.addEventListener('mouseleave', hideTooltip);
+      container.appendChild(el);
+      el.addEventListener('animationend', function() { el.classList.remove('spawning'); }, {once: true});
+    }
+    el.style.left = (a._live.x / 100 * BASE_W) + 'px';
+    el.style.top  = (a._live.y / 100 * BASE_H) + 'px';
+    el.style.transform = 'translate(-50%,-50%)';
+    var contractor = a.employmentStatus === 'contractor' || a.employmentStatus === 'dynamic' || a.origin === 'dynamic_hire';
+    el.className = 'char state-' + a.status + (contractor ? ' contractor' : '') + (inMeeting[a.id] ? ' in-meeting' : '') + (selectedId === a.id ? ' selected' : '');
+    el.dataset.team = a.team || a.zone;
+    var initials = (a.name || '??').split(/\s+/).map(function(p) { return p[0]; }).join('').slice(0,2).toUpperCase();
+    el.querySelector('.char-face').textContent = initials;
+    el.querySelector('.char-name').textContent = (a.name || a.id).split(/\s/)[0];
+    delete existing[a.id];
+  });
+  Object.values(existing).forEach(function(el) { el.remove(); });
+  document.getElementById('char-count').textContent = agents.length + ' agent' + (agents.length !== 1 ? 's' : '');
+}
+
+function showTooltip(a, el) {
+  tooltip.querySelector('.tt-name').textContent = a.name || a.id;
+  tooltip.querySelector('.tt-role').textContent = a.role || '-';
+  var se = tooltip.querySelector('.tt-status');
+  se.textContent = a.status; se.className = 'tt-status ' + a.status;
+  tooltip.querySelector('.tt-team').textContent = a.team || '-';
+  var act = a._activity ? a._activity.label + ' · ' + Math.round(a._activity.progress * 100) + '%' : (a.task || a.summary || '-');
+  tooltip.querySelector('.tt-task').textContent = act;
+  var rect = el.getBoundingClientRect();
+  tooltip.style.left = Math.min(rect.right + 5, window.innerWidth - 220) + 'px';
+  tooltip.style.top = Math.max(rect.top - 8, 46) + 'px';
+  tooltip.classList.add('visible');
+}
+function hideTooltip() { tooltip.classList.remove('visible'); }
+
+// ==============================================
+// MEETING
+// ==============================================
+function updateMeetingPanel() {
+  var panel = document.getElementById('meeting-panel');
+  var list = document.getElementById('meeting-list');
+  var count = Object.keys(inMeeting).length;
+  // Always show panel — display is controlled by CSS
+  list.innerHTML = '';
+  if (count === 0) {
+    var li = document.createElement('li');
+    li.textContent = 'Ninguem em reuniao';
+    li.style.color = '#555';
+    li.style.fontStyle = 'italic';
+    list.appendChild(li);
+    document.getElementById('call-meeting-btn').textContent = 'Chamar Todos';
+    panel.style.borderColor = 'rgba(167,139,250,0.3)';
+    return;
+  }
+  panel.style.borderColor = 'rgba(74,222,128,0.5)';
+  Object.keys(inMeeting).forEach(function(id) {
+    var a = agents.find(function(x) { return x.id === id; });
+    if (!a) return;
+    var li = document.createElement('li');
+    li.textContent = (a.name || id) + ' · ' + a.status;
+    list.appendChild(li);
+  });
+  document.getElementById('call-meeting-btn').textContent = 'Dispensar';
+}
+
+function callMeeting() {
+  if (Object.keys(inMeeting).length > 0) {
+    addLog({type: 'meeting_ended', agentId: 'system', agentName: 'Sistema', agentTeam: null, title: 'Reuniao encerrada', category: 'meeting'});
+    inMeeting = {};
+    agents.forEach(function(a) {
+      a.zone = resolveZone(a);
+      var slot = getSlotPos(a.zone, a.id);
+      a._live.tx = slot.x; a._live.ty = slot.y;
+    });
+    document.getElementById('call-meeting-btn').textContent = 'Chamar Todos';
+    updateMeetingPanel();
+  } else {
+    addLog({type: 'meeting_started', agentId: 'system', agentName: 'Sistema', agentTeam: null, title: 'Reuniao iniciada', category: 'meeting'});
+    agents.forEach(function(a) {
+      if (a.status !== 'done') {
+        inMeeting[a.id] = true;
+        a.zone = '__MEETING__';
+        var slot = getSlotPos('__MEETING__', a.id);
+        a._live.tx = slot.x; a._live.ty = slot.y;
+        addLog({type: 'agent_joined_meeting', agentId: a.id, agentName: a.name || a.id, agentTeam: a.team || a.zone, title: (a.name || a.id) + ' entrou na reuniao', category: 'meeting'});
+      }
+    });
+    updateMeetingPanel();
+  }
+}
+var callBtn = document.getElementById('call-meeting-btn');
+if (callBtn) callBtn.addEventListener('click', callMeeting);
+else console.error('call-meeting-btn not found');
+
+// ==============================================
+// LOG SYSTEM
+// ==============================================
+var MAX_LOG = 150;
+var logEntries = [];
+var logFilter = 'all';
+
+function addLog(entry) {
+  entry.time = entry.time || new Date();
+  entry.id = entry.id || (entry.agentId + '-' + entry.time.getTime());
+  logEntries.unshift(entry);
+  if (logEntries.length > MAX_LOG) logEntries.pop();
+  renderLog();
+  updateLogBadge();
+}
+
+function getTeamColor(team) {
+  return TEAM_COLORS[team] || '#555';
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+}
+
+function formatTimeFull(ts) {
+  var d = new Date(ts);
+  if (isNaN(d.getTime())) return ts;
+  return formatTime(d);
+}
+
+function renderLog() {
+  var container = document.getElementById('log-entries');
+  var empty = document.getElementById('log-empty');
+  var filtered = logEntries;
+  if (logFilter !== 'all') {
+    filtered = logEntries.filter(function(e) {
+      if (logFilter === 'status') return e.category === 'status' || e.type === 'status_changed';
+      if (logFilter === 'meeting') return e.category === 'meeting';
+      if (logFilter === 'task') return e.category === 'task' || e.type === 'task_started' || e.type === 'task_completed' || e.type === 'pr_opened' || e.type === 'pr_merged';
+      return true;
+    });
+  }
+  if (filtered.length === 0) {
+    container.innerHTML = '';
+    empty.style.display = 'block';
+    container.appendChild(empty);
+    return;
+  }
+  empty.style.display = 'none';
+  var html = '';
+  filtered.slice(0, 80).forEach(function(e) {
+    var color = getTeamColor(e.agentTeam);
+    var badge = e.type.replace(/_/g, ' ');
+    html += '<div class="log-entry">';
+    html += '<div class="log-time">' + formatTime(e.time) + '</div>';
+    if (e.agentTeam) {
+      html += '<div class="log-agent-dot" style="background:' + color + '"></div>';
+    } else {
+      html += '<div class="log-agent-dot" style="background:#555"></div>';
+    }
+    html += '<div class="log-body">';
+    html += '<div class="log-title"><span class="log-agent">' + e.agentName + '</span> · ' + e.title + '</div>';
+    if (e.meta) html += '<div class="log-meta">' + e.meta + '</div>';
+    html += '</div>';
+    html += '<span class="log-badge ' + e.type + '">' + badge + '</span>';
+    html += '</div>';
+  });
+  container.innerHTML = html;
+  container.scrollTop = 0;
+}
+
+function updateLogBadge() {
+  var badge = document.getElementById('log-badge');
+  var count = logEntries.length;
+  badge.textContent = count > 99 ? '99+' : count;
+}
+
+// Log toggle
+var logToggle = document.getElementById('log-toggle');
+var logDrawer = document.getElementById('log-drawer');
+logToggle.addEventListener('click', function() {
+  var isOpen = logDrawer.classList.toggle('open');
+  logToggle.classList.toggle('active', isOpen);
+});
+
+// Log filter buttons
+document.querySelectorAll('.log-filter-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.log-filter-btn').forEach(function(b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    logFilter = btn.dataset.filter;
+    renderLog();
+  });
+});
+
+// Clear logs
+document.getElementById('log-clear-btn').addEventListener('click', function() {
+  logEntries = [];
+  renderLog();
+  updateLogBadge();
+});
+
+// ==============================================
+// EVENTS POLLING
+// ==============================================
+var _lastEventId = null;
+var _knownAgents = {};
+
+function pollEvents() {
+  loadJson(EVENTS_FILE, function(data) {
+    var events = data.events || [];
+    if (events.length === 0) return;
+    // Find newest event
+    var newest = events[events.length - 1];
+    if (_lastEventId === null) {
+      // First load — seed the last ID but don't show old events
+      _lastEventId = newest.id;
+      // Seed known agents
+      events.forEach(function(e) { _knownAgents[e.agentId] = true; });
+      return;
+    }
+    // Find new events after _lastEventId
+    var newEvents = [];
+    var found = false;
+    for (var i = events.length - 1; i >= 0; i--) {
+      if (events[i].id === _lastEventId) { found = true; break; }
+      newEvents.unshift(events[i]);
+    }
+    if (found) {
+      _lastEventId = newest.id;
+      newEvents.forEach(function(e) {
+        _knownAgents[e.agentId] = true;
+        var agentName = e.agentId.charAt(0).toUpperCase() + e.agentId.slice(1);
+        var agent = agents.find(function(a) { return a.id === e.agentId; });
+        if (agent) agentName = agent.name || agentName;
+        var team = agent ? (agent.team || agent.zone) : null;
+        var title = e.title || '';
+        var meta = e.project ? 'Projeto: ' + e.project : '';
+        if (e.branch) meta = (meta ? meta + ' | ' : '') + 'Branch: ' + e.branch;
+        if (e.pr) meta = (meta ? meta + ' | ' : '') + e.pr;
+        var type = e.type;
+        var category = 'task';
+        if (type === 'pr_opened' || type === 'pr_merged') category = 'task';
+        if (type === 'hired' || type === 'removed' || type === 'terminated') { category = 'status'; }
+        addLog({
+          type: type,
+          agentId: e.agentId,
+          agentName: agentName,
+          agentTeam: team,
+          title: title,
+          meta: meta,
+          category: category,
+          time: new Date(e.timestamp)
+        });
+      });
+    }
+  });
+}
+
+// ==============================================
+// LIFE TICK
+// ==============================================
+function lifeTick() {
+  agents.forEach(function(a) {
+    if (a.status === 'running' && a._activity) {
+      a._activity.progress += Math.random() * 0.05 + 0.01;
+      if (a._activity.progress >= 1) {
+        a._activity.progress = 0;
+        a._activity.label = ACTIVITY_LABELS[a.zone] || DEFAULT_ACTIVITY;
+      }
+    }
+  });
+  agents.forEach(applyTick);
+  render();
+}
+
+// ==============================================
+// MAIN REFRESH
+// ==============================================
+function refresh() {
+  loadJson(STATUS_FILE, function(data) {
+    var prevAgents = {};
+    agents.forEach(function(a) { prevAgents[a.id] = a; });
+    agents = buildAgents(data);
+    // Detect new agents (hired)
+    agents.forEach(function(a) {
+      if (!prevAgents[a.id]) {
+        addLog({type: 'hired', agentId: a.id, agentName: a.name || a.id, agentTeam: a.team || a.zone, title: 'Agente contratado', meta: a.role || '', category: 'status'});
+      }
+    });
+    // Detect removed agents
+    Object.keys(prevAgents).forEach(function(id) {
+      if (!agents.find(function(a) { return a.id === id; })) {
+        addLog({type: 'removed', agentId: id, agentName: prevAgents[id].name || id, agentTeam: prevAgents[id].team || prevAgents[id].zone, title: 'Agente removido do sistema', category: 'status'});
+      }
+    });
+    render();
+    updateMeetingPanel();
+    document.getElementById('poll-time').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
+  });
+}
+
+document.getElementById('refresh-btn').addEventListener('click', refresh);
+applyTransform();
+refresh();
+// Prime the meeting panel immediately so it's visible even before first poll
+updateMeetingPanel();
+pollEvents();
+setInterval(refresh, POLL_MS);
+setInterval(pollEvents, POLL_MS * 2);
+setInterval(lifeTick, LIFE_MS);
+</script>
+</body>
+</html>

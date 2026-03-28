@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Gather · World View</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --floor: #0a0f1a;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --eng: #3b82f6;
+      --ops: #22c55e;
+      --comms: #8b5cf6;
+      --people: #ec4899;
+      --qa: #f59e0b;
+      --flex: #14b8a6;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--floor);
+      color: var(--text);
+      font-family: 'Segoe UI', Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    /* === FLOOR PLAN === */
+    #floor {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(59,130,246,0.04) 0%, transparent 60%),
+        linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+      background-size: auto, 40px 40px, 40px 40px;
+    }
+
+    /* === ZONES === */
+    .zone {
+      position: absolute;
+      border: 1px solid rgba(255,255,255,0.04);
+      background: rgba(255,255,255,0.012);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 10px;
+    }
+
+    .zone-label {
+      font-size: 9px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.12em;
+      color: rgba(255,255,255,0.15); margin-bottom: 4px;
+    }
+    .zone-name { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.28); margin-bottom: 2px; }
+    .zone-meta { font-size: 9px; color: rgba(255,255,255,0.12); }
+
+    /* Zone positions & sizes */
+    .zone-coding   { left:  3%; top:  5%; width: 28%; height: 38%; }
+    .zone-qa      { left: 35%; top:  5%; width: 28%; height: 38%; }
+    .zone-people   { left: 67%; top:  5%; width: 30%; height: 38%; }
+    .zone-work    { left:  3%; top: 55%; width: 28%; height: 40%; }
+    .zone-social   { left: 35%; top: 55%; width: 28%; height: 40%; }
+    .zone-flex    { left: 67%; top: 55%; width: 30%; height: 40%; }
+
+    /* Anchor dot */
+    .zone-anchor {
+      position: absolute;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .zone-coding .zone-anchor   { background: rgba(59,130,246,0.35); }
+    .zone-qa .zone-anchor      { background: rgba(245,158,11,0.35); }
+    .zone-people .zone-anchor  { background: rgba(236,72,153,0.35); }
+    .zone-work .zone-anchor    { background: rgba(34,197,94,0.35); }
+    .zone-social .zone-anchor { background: rgba(139,92,246,0.35); }
+    .zone-flex .zone-anchor   { background: rgba(20,184,166,0.35); }
+
+    /* === AGENTS === */
+    #agents {
+      position: absolute; inset: 0;
+      pointer-events: none;
+    }
+
+    .agent {
+      position: absolute;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 3px;
+      pointer-events: auto; cursor: pointer;
+      transition: left 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                  top 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+
+    .agent-dot {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: #fff;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+      transition: transform 0.3s, box-shadow 0.3s, filter 0.3s;
+    }
+
+    .agent-name {
+      font-size: 9px; font-weight: 600;
+      color: rgba(255,255,255,0.65);
+      text-align: center; max-width: 68px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .agent-task {
+      font-size: 8px; font-weight: 500;
+      color: rgba(255,255,255,0.5);
+      text-align: center; max-width: 70px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .agent-progress {
+      position: absolute;
+      bottom: -4px; left: 50%;
+      transform: translateX(-50%);
+      width: 28px; height: 2px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 999px; overflow: hidden;
+    }
+    .agent-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 1.5s ease;
+      width: 0%;
+    }
+
+    /* Team colors */
+    .agent[data-team="Engineering"]    .agent-dot { background: var(--eng); }
+    .agent[data-team="Operations"]     .agent-dot { background: var(--ops); }
+    .agent[data-team="Communications"] .agent-dot { background: var(--comms); }
+    .agent[data-team="People Ops"]     .agent-dot { background: var(--people); }
+    .agent[data-team="Quality"]        .agent-dot { background: var(--qa); }
+
+    /* Contractor ring */
+    .agent.contractor .agent-dot {
+      border-color: var(--flex);
+      box-shadow: 0 0 0 2px rgba(20,184,166,0.25), 0 4px 14px rgba(0,0,0,0.6);
+    }
+
+    /* Status states */
+    .agent.state-running .agent-dot {
+      animation: dotPulse 1.4s ease-in-out infinite;
+      box-shadow: 0 0 0 0 rgba(59,130,246,0.5), 0 4px 14px rgba(0,0,0,0.6);
+    }
+    .agent.state-blocked .agent-dot {
+      background: #dc2626 !important;
+      animation: dotShake 0.4s ease-in-out infinite;
+    }
+    .agent.state-waiting_review .agent-dot { opacity: 0.75; }
+    .agent.state-idle .agent-dot { opacity: 0.45; }
+    .agent.state-done .agent-dot { opacity: 0.35; filter: grayscale(0.5); }
+
+    /* Hover */
+    .agent:hover .agent-dot {
+      transform: scale(1.2);
+      border-color: rgba(255,255,255,0.55);
+      z-index: 20;
+    }
+
+    /* Moving */
+    .agent.moving .agent-dot {
+      filter: brightness(1.2);
+    }
+
+    /* Status change burst */
+    .agent.status-changed .agent-dot {
+      animation: statusBurst 0.7s ease forwards;
+    }
+
+    /* At anchor — subtle oscillation */
+    .agent.at-anchor.state-running .agent-dot {
+      animation: anchorWork 2s ease-in-out infinite;
+    }
+    .agent.at-anchor.state-waiting_review .agent-dot {
+      animation: anchorWait 3s ease-in-out infinite;
+    }
+
+    /* Selected */
+    .agent.selected .agent-dot {
+      border-color: #fff;
+      box-shadow: 0 0 0 3px rgba(255,255,255,0.35), 0 4px 18px rgba(0,0,0,0.7);
+    }
+
+    /* Spawn */
+    .agent.spawning {
+      animation: agentSpawn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* === DEPENDENCY LINES === */
+    #connections {
+      position: absolute; inset: 0;
+      pointer-events: none; z-index: 5;
+    }
+
+    /* === TOOLTIP === */
+    #tooltip {
+      position: fixed;
+      background: rgba(10,15,26,0.97);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 12px 14px; font-size: 12px; color: var(--text);
+      pointer-events: none; z-index: 100;
+      min-width: 180px; max-width: 240px;
+      display: none;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+    #tooltip.visible { display: block; }
+    #tooltip .tt-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+    #tooltip .tt-role { color: var(--muted); margin-bottom: 8px; }
+    #tooltip .tt-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+    #tooltip .tt-label { color: var(--muted); }
+    #tooltip .tt-status {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700;
+    }
+    .tt-status.running        { background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .tt-status.blocked        { background: rgba(220,38,38,0.2); color: #fca5a5; }
+    .tt-status.waiting_review { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .tt-status.idle           { background: rgba(100,116,139,0.2); color: #cbd5e1; }
+    .tt-status.done           { background: rgba(34,197,94,0.2); color: #86efac; }
+
+    /* === TOPBAR === */
+    #topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 48px;
+      background: rgba(10,15,26,0.88); backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; z-index: 50;
+    }
+    #topbar h1 { font-size: 15px; font-weight: 700; }
+    #topbar h1 span { color: var(--muted); font-weight: 400; }
+    #topbar-right { display: flex; align-items: center; gap: 12px; }
+    #agent-count { font-size: 12px; color: var(--muted); }
+    #last-seen { font-size: 11px; color: var(--muted); }
+    #live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #22c55e;
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+    #refresh-btn {
+      background: rgba(59,130,246,0.2);
+      border: 1px solid rgba(59,130,246,0.3);
+      color: #93c5fd; border-radius: 8px;
+      padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    #refresh-btn:hover { background: rgba(59,130,246,0.35); }
+
+    /* === ANIMATIONS === */
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+    }
+    @keyframes dotShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      75% { transform: translateX(3px); }
+    }
+    @keyframes statusBurst {
+      0%   { transform: scale(1); filter: brightness(1); }
+      30%  { transform: scale(1.45); filter: brightness(1.6); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+    @keyframes anchorWork {
+      0%, 100% { transform: scale(1) translateY(0); }
+      50% { transform: scale(1.06) translateY(-2px); }
+    }
+    @keyframes anchorWait {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(3px); }
+    }
+    @keyframes agentSpawn {
+      0%   { opacity: 0; transform: translate(-50%,-50%) scale(0.3); }
+      60%  { opacity: 1; transform: translate(-50%,-50%) scale(1.15); }
+      100% { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* === RESPONSIVE === */
+    @media (max-width: 900px) {
+      .zone { border-radius: 12px; padding: 8px; }
+      .zone-coding   { left:  2%; top:  54px; width: 47%; height: 43%; }
+      .zone-work    { left:  2%; top:  calc(54px + 43% + 4%); width: 47%; height: calc(100% - 54px - 43% - 4% - 4%); }
+      .zone-qa      { left: 51%; top:  54px; width: 47%; height: 43%; }
+      .zone-social   { left: 51%; top:  calc(54px + 43% + 4%); width: 47%; height: calc(100% - 54px - 43% - 4% - 4%); }
+      .zone-people, .zone-flex { display: none; }
+    }
+    @media (max-width: 600px) {
+      .zone { display: none; }
+      .agent-dot { width: 28px; height: 28px; font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>Agent Gather <span>· World View</span></h1>
+  <div id="topbar-right">
+    <span id="agent-count">0 agents</span>
+    <div id="live-dot" title="Live"></div>
+    <span id="last-seen">Carregando...</span>
+    <button id="refresh-btn">Refresh</button>
+  </div>
+</div>
+
+<div id="floor">
+  <div class="zone zone-coding"   data-zone="Engineering">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">Coding</div>
+    <div class="zone-meta">Engineering</div>
+    <div class="zone-anchor"></div>
+  </div>
+  <div class="zone zone-qa"       data-zone="Quality">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">QA</div>
+    <div class="zone-meta">Quality</div>
+    <div class="zone-anchor"></div>
+  </div>
+  <div class="zone zone-people"   data-zone="People Ops">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">People Ops</div>
+    <div class="zone-meta">HR & Capacity</div>
+    <div class="zone-anchor"></div>
+  </div>
+  <div class="zone zone-work"     data-zone="Operations">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">Work</div>
+    <div class="zone-meta">Operations</div>
+    <div class="zone-anchor"></div>
+  </div>
+  <div class="zone zone-social"   data-zone="Communications">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">Social</div>
+    <div class="zone-meta">Comms</div>
+    <div class="zone-anchor"></div>
+  </div>
+  <div class="zone zone-flex"     data-zone="Flex">
+    <div class="zone-label">Zone</div>
+    <div class="zone-name">Flex</div>
+    <div class="zone-meta">Contractors</div>
+    <div class="zone-anchor"></div>
+  </div>
+
+  <svg id="connections" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+  <div id="agents"></div>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name"></div>
+  <div class="tt-role"></div>
+  <div class="tt-row"><span class="tt-label">Status</span> <span class="tt-status"></span></div>
+  <div class="tt-row"><span class="tt-label">Team</span> <span class="tt-team"></span></div>
+  <div class="tt-row"><span class="tt-label">Project</span> <span class="tt-project"></span></div>
+  <div class="tt-row"><span class="tt-label">Task</span> <span class="tt-task"></span></div>
+</div>
+
+<script>
+const STATUS_FILE = '../agents/status.json';
+const POLL_MS = 5000;
+const LIFE_MS = 1500;
+
+let agents = [];
+let selectedId = null;
+const tooltip = document.getElementById('tooltip');
+
+// Zone bounds (% of floor)
+const ZONE_BOUNDS = {
+  'Engineering':    { x1: 3,  x2: 31,  y1: 5,  y2: 43 },
+  'Operations':    { x1: 3,  x2: 31,  y1: 55, y2: 95 },
+  'Communications': { x1: 35, x2: 63,  y1: 55, y2: 95 },
+  'People Ops':     { x1: 67, x2: 97,  y1: 5,  y2: 43 },
+  'Quality':        { x1: 35, x2: 63,  y1: 5,  y2: 43 },
+  'Flex':           { x1: 67, x2: 97,  y1: 55, y2: 95 },
+};
+
+// Anchor points — specific work locations within each zone
+const ZONE_ANCHORS = {
+  'Engineering':    { x: 17, y: 24 },
+  'Operations':    { x: 17, y: 75 },
+  'Communications': { x: 49, y: 75 },
+  'People Ops':     { x: 82, y: 24 },
+  'Quality':        { x: 49, y: 24 },
+  'Flex':           { x: 82, y: 75 },
+};
+
+// State → target zone
+const STATE_TARGET_ZONE = {
+  'running':        'Engineering',
+  'waiting_review': 'Quality',
+  'done':          'Communications',
+  'blocked':       'Operations',
+  'idle':          null,
+};
+
+// Activity labels per zone
+const ACTIVITY_LABELS = {
+  'Engineering':    'Implementando',
+  'Quality':        'Validando',
+  'Operations':    'Processando',
+  'Communications': 'Comunicando',
+  'People Ops':     'Alocando',
+  'Flex':           'Em espera',
+};
+const DEFAULT_ACTIVITY = 'Trabalhando';
+
+function generateActivity(zone) {
+  return {
+    label: ACTIVITY_LABELS[zone] || DEFAULT_ACTIVITY,
+    progress: Math.random() * 0.5 + 0.1,
+  };
+}
+
+// Per-agent stable seeds
+const _seeds = new Map();
+function getSeed(id) {
+  if (!_seeds.has(id)) {
+    _seeds.set(id, { px: Math.random(), py: Math.random() });
+  }
+  return _seeds.get(id);
+}
+
+// Previous status tracker
+const _prevStatus = new Map();
+
+function clamp(v, min, max) { return Math.max(min, Math.min(v, max)); }
+
+function resolveZone(agent) {
+  const targetZone = STATE_TARGET_ZONE[agent.status];
+  if (targetZone) return targetZone;
+  if (agent.employmentStatus === 'contractor' || agent.employmentStatus === 'dynamic' || agent.origin === 'dynamic_hire') return 'Flex';
+  const t = (agent.team || '').trim();
+  if (t === 'Engineering' || t === 'Operations' || t === 'Communications' || t === 'People Ops' || t === 'Quality') return t;
+  const r = (agent.role || '').toLowerCase();
+  if (r.includes('quality') || r.includes('validacao') || r.includes('qa')) return 'Quality';
+  if (r.includes('people ops') || r.includes('rh')) return 'People Ops';
+  if (r.includes('operation') || r.includes('analise') || r.includes('documentacao')) return 'Operations';
+  if (r.includes('comunicacao') || r.includes('comm')) return 'Communications';
+  return 'Engineering';
+}
+
+function initAgent(agent) {
+  if (agent._live) return;
+  const s = getSeed(agent.id);
+  const z = resolveZone(agent);
+  const b = ZONE_BOUNDS[z];
+  const anchor = ZONE_ANCHORS[z];
+  const jx = (s.px - 0.5) * 8;
+  const jy = (s.py - 0.5) * 6;
+  agent._live = {
+    x: anchor ? anchor.x + jx : (b.x1 + b.x2) / 2,
+    y: anchor ? anchor.y + jy : (b.y1 + b.y2) / 2,
+    targetX: null, targetY: null,
+    moving: false, atAnchor: true,
+  };
+  agent._activity = generateActivity(z);
+  agent.zone = z;
+  _prevStatus.set(agent.id, agent.status);
+}
+
+function checkTransition(agent) {
+  const prev = _prevStatus.get(agent.id);
+  const next = agent.status;
+  if (prev === next) return;
+  _prevStatus.set(agent.id, next);
+  agent._activity = generateActivity(agent.zone);
+
+  const targetZone = STATE_TARGET_ZONE[next];
+  if (!targetZone) return;
+  const anchor = ZONE_ANCHORS[targetZone];
+  if (!anchor) return;
+
+  agent.zone = targetZone;
+  agent._live.targetX = anchor.x + (Math.random() - 0.5) * 6;
+  agent._live.targetY = anchor.y + (Math.random() - 0.5) * 5;
+  agent._live.moving = true;
+  agent._live.atAnchor = false;
+}
+
+function applyTick(agent) {
+  if (!agent._live) initAgent(agent);
+  checkTransition(agent);
+  const l = agent._live;
+
+  // Move toward target
+  if (l.moving && l.targetX !== null) {
+    const dx = l.targetX - l.x;
+    const dy = l.targetY - l.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 0.7) {
+      l.x = l.targetX; l.y = l.targetY;
+      l.moving = false; l.atAnchor = true;
+    } else {
+      l.x += dx * 0.1; l.y += dy * 0.1;
+    }
+    return;
+  }
+
+  // Micro-behavior at anchor
+  if (l.atAnchor) {
+    const t = Date.now();
+    if (agent.status === 'running') {
+      l.x += (Math.random() - 0.5) * 0.18;
+      l.y += (Math.random() - 0.5) * 0.14;
+    } else if (agent.status === 'waiting_review') {
+      l.x += Math.sin(t / 900) * 0.08;
+      l.y += Math.cos(t / 700) * 0.06;
+    } else if (agent.status === 'idle' || agent.status === 'done') {
+      l.x += (Math.random() - 0.5) * 0.04;
+      l.y += (Math.random() - 0.5) * 0.03;
+    }
+    const b = ZONE_BOUNDS[agent.zone] || { x1: 3, x2: 97, y1: 5, y2: 95 };
+    l.x = clamp(l.x, b.x1 + 1, b.x2 - 1);
+    l.y = clamp(l.y, b.y1 + 1, b.y2 - 1);
+  }
+}
+
+async function loadJson(path) {
+  const r = await fetch(path + '?t=' + Date.now());
+  if (!r.ok) throw new Error('Failed: ' + path);
+  return r.json();
+}
+
+function buildAgents(data) {
+  // clean up departed agents
+  const incomingIds = new Set((data.agents || []).map(a => a.id));
+  incomingIds.forEach(id => { if (!agents.find(a => a.id === id)) { _seeds.delete(id); _prevStatus.delete(id); } });
+
+  return (data.agents || []).map(a => {
+    const zone = resolveZone(a);
+    const existing = agents.find(x => x.id === a.id);
+    const agent = existing ? Object.assign(existing, a, { zone, _live: existing._live, _activity: existing._activity }) : Object.assign({}, a, { zone });
+    if (!agent._live) initAgent(agent);
+    if (!agent._activity) agent._activity = generateActivity(zone);
+    return agent;
+  });
+}
+
+function render() {
+  const container = document.getElementById('agents');
+  const existing = new Map(Array.from(container.querySelectorAll('.agent')).map(n => [n.dataset.id, n]));
+
+  agents.forEach(agent => {
+    let el = existing.get(agent.id);
+    const isNew = !existing.has(agent.id);
+    const statusChanged = _prevStatus.get(agent.id) && _prevStatus.get(agent.id) !== agent.status;
+
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'agent spawning';
+      el.dataset.id = agent.id;
+      el.innerHTML = `<div class="agent-dot"></div><div class="agent-name"></div><div class="agent-task"></div><div class="agent-progress"><div class="agent-progress-fill"></div></div>`;
+      el.addEventListener('click', () => { selectedId = selectedId === agent.id ? null : agent.id; render(); });
+      el.addEventListener('mouseenter', () => showTooltip(agent, el));
+      el.addEventListener('mouseleave', hideTooltip);
+      container.appendChild(el);
+      el.addEventListener('animationend', () => el.classList.remove('spawning'), { once: true });
+    }
+
+    el.style.left = agent._live.x + '%';
+    el.style.top  = agent._live.y + '%';
+
+    const contractor = agent.employmentStatus === 'contractor' || agent.employmentStatus === 'dynamic' || agent.origin === 'dynamic_hire';
+    el.className = `agent state-${agent.status}${contractor ? ' contractor' : ''}${agent._live.moving ? ' moving' : ''}${agent._live.atAnchor && !agent._live.moving ? ' at-anchor' : ''}${selectedId === agent.id ? ' selected' : ''}`;
+
+    el.dataset.team = agent.team || agent.zone;
+
+    const initials = (agent.name || '??').split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase();
+    el.querySelector('.agent-dot').textContent = initials;
+    el.querySelector('.agent-name').textContent = (agent.name || agent.id).split(/\s/)[0];
+    el.querySelector('.agent-task').textContent = agent._activity ? agent._activity.label : '';
+
+    const fill = el.querySelector('.agent-progress-fill');
+    const pct = agent._activity ? agent._activity.progress * 100 : 0;
+    fill.style.width = pct + '%';
+    const colorMap = { running: 'var(--eng)', waiting_review: 'var(--qa)', blocked: '#dc2626', idle: 'var(--muted)', done: 'var(--ops)' };
+    fill.style.background = colorMap[agent.status] || 'var(--eng)';
+
+    if (statusChanged) {
+      el.classList.add('status-changed');
+      el.addEventListener('animationend', () => el.classList.remove('status-changed'), { once: true });
+    }
+  });
+
+  existing.forEach((el, id) => { if (!agents.find(a => a.id === id)) el.remove(); });
+
+  // Zone counters
+  const counts = {};
+  agents.forEach(a => { counts[a.zone] = (counts[a.zone] || 0) + 1; });
+  Object.keys(counts).forEach(zone => {
+    const el = document.querySelector(`[data-zone="${zone}"] .zone-meta`);
+    if (el) el.textContent = counts[zone] + ' agent' + (counts[zone] !== 1 ? 's' : '');
+  });
+
+  document.getElementById('agent-count').textContent = agents.length + ' agent' + (agents.length !== 1 ? 's' : '');
+}
+
+function renderDeps() {
+  const svg = document.getElementById('connections');
+  const map = new Map(agents.map(a => [a.id, a]));
+  svg.innerHTML = '';
+
+  agents.forEach(agent => {
+    const depId = agent.reportsTo || agent.manager;
+    if (!depId) return;
+    const target = map.get(depId);
+    if (!target || !target._live || !agent._live) return;
+
+    const dx = target._live.x - agent._live.x;
+    const dy = target._live.y - agent._live.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist > 50) return; // only draw nearby dependencies
+
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', agent._live.x + '%');
+    l.setAttribute('y1', agent._live.y + '%');
+    l.setAttribute('x2', target._live.x + '%');
+    l.setAttribute('y2', target._live.y + '%');
+    const isWaiting = agent.status === 'waiting_review';
+    l.setAttribute('stroke', isWaiting ? 'rgba(245,158,11,0.65)' : 'rgba(148,163,184,0.28)');
+    l.setAttribute('stroke-width', isWaiting ? '0.25' : '0.15');
+    l.setAttribute('stroke-dasharray', '1.2 0.8');
+    svg.appendChild(l);
+  });
+}
+
+function showTooltip(agent, el) {
+  tooltip.querySelector('.tt-name').textContent = agent.name || agent.id;
+  tooltip.querySelector('.tt-role').textContent = agent.role || '-';
+  const se = tooltip.querySelector('.tt-status');
+  se.textContent = agent.status;
+  se.className = 'tt-status ' + agent.status;
+  tooltip.querySelector('.tt-team').textContent = agent.team || '-';
+  tooltip.querySelector('.tt-project').textContent = agent.project || '-';
+  const act = agent._activity ? agent._activity.label + ' · ' + Math.round(agent._activity.progress * 100) + '%' : (agent.task || agent.summary || '-');
+  tooltip.querySelector('.tt-task').textContent = act;
+  const rect = el.getBoundingClientRect();
+  tooltip.style.left = Math.min(rect.right + 8, window.innerWidth - 250) + 'px';
+  tooltip.style.top = Math.max(rect.top - 8, 56) + 'px';
+  tooltip.classList.add('visible');
+}
+function hideTooltip() { tooltip.classList.remove('visible'); }
+
+function lifeTick() {
+  agents.forEach(a => {
+    if (a.status === 'running' && a._activity) {
+      a._activity.progress += Math.random() * 0.06 + 0.015;
+      if (a._activity.progress >= 1) {
+        a._activity.progress = 0;
+        a._activity.label = ACTIVITY_LABELS[a.zone] || DEFAULT_ACTIVITY;
+      }
+    }
+  });
+  agents.forEach(applyTick);
+  render();
+  renderDeps();
+}
+
+async function refresh() {
+  try {
+    const s = await loadJson(STATUS_FILE);
+    agents = buildAgents(s);
+    render();
+    renderDeps();
+    document.getElementById('last-seen').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
+  } catch (err) { console.error(err); }
+}
+
+document.getElementById('refresh-btn').addEventListener('click', refresh);
+refresh();
+setInterval(refresh, POLL_MS);
+setInterval(lifeTick, LIFE_MS);
+</script>
+</body>
+</html>

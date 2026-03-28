@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agents Visual War Room</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Agents Visual · War Room</h1>
+      <p class="subtitle">Leitura operacional espacial: uma sala única, seis zonas fixas, telemetria viva e destaque imediato para gargalos.</p>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" type="button">Atualizar</button>
+      <span id="lastUpdated">Carregando...</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="panel summary-panel">
+      <div id="summary" class="summary-grid"></div>
+    </section>
+
+    <section class="workspace-grid">
+      <section class="panel room-panel">
+        <div class="room-header">
+          <div>
+            <h2>Sala operacional</h2>
+            <p class="subtitle">A sala é a interface principal. O detalhe lateral continua mínimo e só entra quando alguém clica.</p>
+          </div>
+          <div class="legend">
+            <span><i class="dot running"></i>running</span>
+            <span><i class="dot blocked"></i>blocked</span>
+            <span><i class="dot waiting_review"></i>waiting_review</span>
+            <span><i class="dot idle"></i>idle</span>
+            <span><i class="dot done"></i>done</span>
+          </div>
+        </div>
+
+        <div class="room-shell">
+          <div class="room-shell__label room-shell__label--north">north monitors</div>
+          <div class="room-shell__label room-shell__label--south">ops corridor</div>
+          <div class="room-corridor room-corridor--vertical" aria-hidden="true"></div>
+          <div class="room-corridor room-corridor--horizontal" aria-hidden="true"></div>
+          <div id="office" class="office"></div>
+        <div id="world" class="world"></div>
+        </div>
+      </section>
+
+      <aside class="panel detail-panel">
+        <h2>Detalhe</h2>
+        <div id="detail" class="detail-empty">Selecione um agente.</div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="adapter.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
